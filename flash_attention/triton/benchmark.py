@@ -68,12 +68,12 @@ def _attn_bwd_reference(Q, K, V, O, dO, lse, *, causal, deterministic):
         mask = torch.ones(Q.shape[-2], K.shape[-2], dtype=torch.bool, device=Q.device).triu(diagonal=1)
         S = S.masked_fill(mask, float('-inf'))
 
-    P = torch.exp(S - lse.unsqueeze(-1)).to(torch.bfloat16)
+    P = torch.exp(S - lse.unsqueeze(-1)).to(Q.dtype)
     delta = (dO * O).sum(dim=-1)
     dV = P.mT @ dO 
     dP = dO @ V.mT 
     dS = P * (dP - delta.unsqueeze(-1)) 
-    dS = dS.to(torch.bfloat16)
+    dS = dS.to(Q.dtype)
     dQ = dS @ K * scale
     dK = dS.mT @ Q * scale
 
@@ -99,7 +99,7 @@ if __name__ == "__main__":
     fwd_flops = lambda N: 4 * NUM_TOKENS * N * H * D * (0.5 if is_causal else 1) # 4 B * H * N^2 * D * (0.5 if causal else 1) for the 2 fwd matmuls (2NDN + 2NND)
 
 
-    bwd_labels = ["naive torch eager", "sdpa flash attn bwd", "triton bwd", "triton deterministic bwd"]
+    bwd_labels = ["naive torch eager", "sdpa flash attn bwd", "triton deterministic bwd", "triton bwd"]
     bwd_flash_reference = lambda Q, K, V, O, dO, lse, *, causal, deterministic: (
         torch.ops.aten._scaled_dot_product_flash_attention_backward(
             dO, Q, K, V, O, lse, None, None, Q.shape[-2], K.shape[-2], 0.0, causal, torch.empty(0), torch.empty(0)
@@ -109,7 +109,7 @@ if __name__ == "__main__":
         flash_attn_bwd(Q, K, V, O, dO, lse, causal=causal, deterministic=True)
     )
     bwd_times = benchmark_bwd(
-        [_attn_bwd_reference, bwd_flash_reference, flash_attn_bwd, bwd_triton_deterministic], 
+        [_attn_bwd_reference, bwd_flash_reference, bwd_triton_deterministic, flash_attn_bwd],
         SEQ_LENS, H, D, NUM_TOKENS, causal=is_causal, deterministic=False
     )
     bwd_times = dict(zip(bwd_labels, bwd_times))
