@@ -140,8 +140,11 @@ def plot_bench(dims, times, title, *,
                     mec=col, mew=1.5, zorder=3, solid_capstyle='round', label=label)
 
         if len(ys) > 1:
-            ax.legend(loc='lower right', frameon=False, fontsize=s['ref'],
-                      labelcolor=c['muted'], handlelength=1.6, borderaxespad=0.6)
+            # in the header band, right of the title, aligned with the axes' right edge
+            fig.legend(*ax.get_legend_handles_labels(),
+                       loc='upper right', bbox_to_anchor=(0.885, 0.965),
+                       frameon=False, fontsize=s['ref'], labelcolor=c['muted'],
+                       handlelength=1.6, labelspacing=0.35, borderaxespad=0)
 
         ax.set_xscale('log', base=2)
         ax.minorticks_off()
