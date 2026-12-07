@@ -18,7 +18,7 @@ def benchmark(bench_fn: Callable, *args, bench_warmup_iters=20, bench_iters=100,
         buffer_size = 0
         args_size = -1
         alias_table = {}
-        
+
         def clone_helper(tensor):
             tensor_id = id(tensor)
             if tensor_id not in alias_table:
@@ -52,9 +52,8 @@ def benchmark(bench_fn: Callable, *args, bench_warmup_iters=20, bench_iters=100,
 
     g = torch.cuda.CUDAGraph()
 
-    
+    outs = deque(maxlen=len(args_buffer))
     with torch.cuda.graph(g):
-        outs = deque(maxlen=len(args_buffer))
         for i in range(0, bench_iters):
             args_i, kwargs_i = args_buffer[i % len(args_buffer)] 
             outs.append(bench_fn(*args_i, **kwargs_i))
@@ -68,24 +67,31 @@ def benchmark(bench_fn: Callable, *args, bench_warmup_iters=20, bench_iters=100,
         end.record()
         torch.cuda.synchronize()
         times.append(start.elapsed_time(end) / bench_iters)
+
     return median(times)
 
 
-class MeasureMemoryClock:
-    def __init__(self, interval=0.05):
+class MeasureClock:
+    def __init__(self, clock_type, interval=0.05):
         pynvml.nvmlInit()
-        self.handle = torch.cuda.current_device()
+        self.handle = pynvml.nvmlDeviceGetHandleByIndex(torch.cuda.current_device())
         self.samples = []
+
+        clock_types = {"sm": pynvml.NVML_CLOCK_SM, "compute": pynvml.NVML_CLOCK_SM, "memory": pynvml.NVML_CLOCK_MEM}
+        if clock_type.lower() not in clock_types:
+            raise ValueError('expected "compute", "sm" or "memory" for clock type')
+        self.clock_type = clock_types[clock_type.lower()]    
+        
         self._stop = threading.Event()
         self.interval = interval
-        
+
     def sample_clk(self, interval):
         while not self._stop.is_set():
             self.samples.append(
-                pynvml.nvmlDeviceGetClockInfo(self.handle, pynvml.NVML_CLOCK_MEM)
+                pynvml.nvmlDeviceGetClockInfo(self.handle, self.clock_type)
             )
             self._stop.wait(interval)
-    
+
     def __enter__(self):
         self._stop.clear()
         self.samples = []
@@ -95,5 +101,4 @@ class MeasureMemoryClock:
     def __exit__(self, exc_type, exc_val, exc_tb):
         self._stop.set()
         self.thread.join()
-        self.samples.sort()
-        self.median = self.samples[len(self.samples) // 2]
+        self.median = median(self.samples)

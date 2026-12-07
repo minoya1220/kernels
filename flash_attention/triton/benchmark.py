@@ -81,7 +81,7 @@ def _attn_bwd_reference(Q, K, V, O, dO, lse, *, causal, deterministic):
 
 
 if __name__ == "__main__":
-    SEQ_LENS = [2**i for i in range(7,12)] # 128 to 4096 in pow2
+    SEQ_LENS = [2**i for i in range(7,12)] # 128 to 2048 in pow2
     NUM_TOKENS = 2**15
     H, D = 16, 128
     is_causal = True
@@ -117,6 +117,6 @@ if __name__ == "__main__":
 
 
     
-    plot_bench(SEQ_LENS, fwd_times, "Attention Forward 3090", flops=fwd_flops, path=get_dir(__file__) / "plots", xlabel="Sequence Length", subtitle="H=16, D=128, B*N=2^15")
-    plot_bench(SEQ_LENS, bwd_times, "Attention Backward 3090", flops=bwd_flops, path=get_dir(__file__) / "plots", xlabel="Sequence Length", subtitle="H=16, D=128, B*N=2^15")
+    plot_bench(SEQ_LENS, fwd_times, "Attention Forward", flops=fwd_flops, path=get_dir(__file__) / "plots", xlabel="Sequence Length", subtitle="On 3090 with H=16, D=128, B*N=2^15", name="ATTN_FWD_3090")
+    plot_bench(SEQ_LENS, bwd_times, "Attention Backward", flops=bwd_flops, path=get_dir(__file__) / "plots", xlabel="Sequence Length", subtitle="On 3090 with H=16, D=128, B*N=2^15", name="ATTN_BWD_3090")
     
