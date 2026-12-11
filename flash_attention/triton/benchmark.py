@@ -2,20 +2,22 @@ from collections.abc import Callable
 import torch
 from fa2_fwd import flash_attn_fwd
 from fa2_bwd import flash_attn_bwd
-from utils.measure import benchmark
-from utils.plot import plot_bench
+from utils.measure import benchmark, MeasureClock
+from utils.plot import plot_bench, peak_flops
 from utils.python import get_dir
 
 
 
 
-def benchmark_fwd(fn: Callable | list[Callable], seq_lens: list[int], H, D, num_tokens, *, causal, dtype=torch.bfloat16) -> list[float]:
+def benchmark_fwd(fn: Callable | list[Callable], seq_lens: list[int], H, D, num_tokens, *, causal, dtype=torch.bfloat16):
     if isinstance(fn, Callable):
         fn = [fn]
 
     times = []
+    # clks = []
     for func in fn:
         func_times = []
+        # with MeasureClock("sm") as clk:
         for N in seq_lens:
             B = num_tokens // N
             Q = torch.randn(B, H, N, D, device='cuda', dtype=dtype)
@@ -24,18 +26,20 @@ def benchmark_fwd(fn: Callable | list[Callable], seq_lens: list[int], H, D, num_
     
             func_times.append(benchmark(func, Q, K, V, causal=causal))
         times.append(func_times)
-        
+        # clks.append(clk.median)
     return times
 
 
 
-def benchmark_bwd(fn: Callable | list[Callable], seq_lens: list[int], H, D, num_tokens, *, causal, deterministic, dtype=torch.bfloat16) -> list[float]:
+def benchmark_bwd(fn: Callable | list[Callable], seq_lens: list[int], H, D, num_tokens, *, causal, deterministic, dtype=torch.bfloat16):
     if isinstance(fn, Callable):
         fn = [fn]
 
     times = []
+    # clks = []
     for func in fn:
         func_times = []
+        # with MeasureClock("sm") as clk:
         for N in seq_lens:
             B = num_tokens // N
             Q = torch.randn(B, H, N, D, device='cuda', dtype=dtype)
@@ -47,7 +51,7 @@ def benchmark_bwd(fn: Callable | list[Callable], seq_lens: list[int], H, D, num_
             
             func_times.append(benchmark(func, Q, K, V, O, dO, lse, causal=causal, deterministic=deterministic))
         times.append(func_times)
-        
+        # clks.append(clk.median)
     return times
 
 def _attn_fwd_reference(Q, K, V, *, causal):
@@ -92,6 +96,7 @@ if __name__ == "__main__":
         torch.ops.aten._scaled_dot_product_flash_attention(Q, K , V, 0.0, causal)
     )
     fwd_times = benchmark_fwd(
+        
         [_attn_fwd_reference, fwd_flash_reference, flash_attn_fwd], 
         SEQ_LENS, H, D, NUM_TOKENS, causal=is_causal
     )
@@ -117,6 +122,6 @@ if __name__ == "__main__":
 
 
     
-    plot_bench(SEQ_LENS, fwd_times, "Attention Forward", flops=fwd_flops, path=get_dir(__file__) / "plots", xlabel="Sequence Length", subtitle="On 3090 with H=16, D=128, B*N=2^15", name="ATTN_FWD_3090")
-    plot_bench(SEQ_LENS, bwd_times, "Attention Backward", flops=bwd_flops, path=get_dir(__file__) / "plots", xlabel="Sequence Length", subtitle="On 3090 with H=16, D=128, B*N=2^15", name="ATTN_BWD_3090")
+    plot_bench(SEQ_LENS, fwd_times, "Attention Forward", flops=fwd_flops, path=get_dir(__file__) / "plots", xlabel="Sequence Length", subtitle="On 3090 (350 W) with H=16, D=128, B*N=2^15", name="ATTN_FWD_3090")
+    plot_bench(SEQ_LENS, bwd_times, "Attention Backward", flops=bwd_flops, path=get_dir(__file__) / "plots", xlabel="Sequence Length", subtitle="On 3090 (350 W) with H=16, D=128, B*N=2^15", name="ATTN_BWD_3090")
     

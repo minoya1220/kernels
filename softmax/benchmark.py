@@ -43,7 +43,7 @@ if __name__ == "__main__":
 
     BENCH_DIMS = [2**i for i in range(7, 18)]
     
-    # with MeasureMemoryClock(interval=0.01) as mem_clk:
+    # with MeasureClock('memory',interval=0.01) as mem_clk:
     fwd_times = benchmark_fwd(BENCH_DIMS)
     x_ref = torch.randn(BENCH_SIZE, dtype=torch.bfloat16, device='cuda')
     fwd_reference = {'torch abs (1r:1w)': benchmark(torch.abs, x_ref)}
